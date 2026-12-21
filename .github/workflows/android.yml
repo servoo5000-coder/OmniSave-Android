@@ -3,6 +3,8 @@ name: Build DOWNTOP APK
 on:
   push:
     branches: [ "main", "downtop/**" ]
+  pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
