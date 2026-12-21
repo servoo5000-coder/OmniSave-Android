@@ -34,22 +34,24 @@ public class DownloadService extends Service {
             File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"DOWNTOP");
             if(!dir.exists()&&!dir.mkdirs())throw new Exception("تعذر إنشاء Downloads/DOWNTOP");
             String template=new File(dir,"%(title).160B.%(id)s.%(ext)s").getAbsolutePath();
-            YoutubeDLRequest req=new YoutubeDLRequest(url);
-            req.addOption("-o",template); req.addOption("--no-playlist"); req.addOption("--newline");
-            req.addOption("--no-mtime"); req.addOption("--restrict-filenames");
-            if("mp3".equals(mode)){
-                req.addOption("-x");req.addOption("--audio-format","mp3");req.addOption("--audio-quality","0");
-            }else{
-                String selector="bestvideo*+bestaudio/best";
-                if("720".equals(mode))selector="bestvideo[height<=720]+bestaudio/best[height<=720]/best";
-                if("480".equals(mode))selector="bestvideo[height<=480]+bestaudio/best[height<=480]/best";
-                req.addOption("-f",selector);req.addOption("--merge-output-format","mp4");
+            java.util.List<PlatformEngineRouter.Attempt> attempts=PlatformEngineRouter.build(url,mode,template);
+            Exception last=null;
+            boolean done=false;
+            for(PlatformEngineRouter.Attempt attempt:attempts){
+                try{
+                    event("المحرك: "+detect(url)+" • "+attempt.label,0,false,false);
+                    YoutubeDL.getInstance().execute(attempt.request,(p,eta)->{
+                        int percent=Math.max(0,Math.min(100,(int)p));
+                        updateProgress(percent,eta);
+                    });
+                    done=true;
+                    break;
+                }catch(Exception attemptError){
+                    last=attemptError;
+                    event("تعذر المسار الحالي؛ تجربة المسار الاحتياطي...",-1,false,false);
+                }
             }
-            event("بدأ التنزيل عبر محرك "+detect(url),0,false,false);
-            YoutubeDL.getInstance().execute(req,(p,eta)->{
-                int percent=Math.max(0,Math.min(100,(int)p));
-                updateProgress(percent,eta);
-            });
+            if(!done)throw (last==null?new Exception("لم ينجح أي مسار استخراج"):last);
             File latest=latestFile(dir);
             String detail=latest==null?"تم التنزيل بنجاح":latest.getName()+" • "+formatSize(latest.length());
             complete(true,detail);
